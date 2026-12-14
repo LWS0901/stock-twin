@@ -1,0 +1,9 @@
+finance-datareader>=0.9.90
+pandas>=2.0
+numpy>=1.24
+scikit-learn>=1.3
+scipy>=1.10
+plotly>=5.18
+nbformat>=5.9
+nbconvert>=7.0
+ipykernel>=6.0

@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>내 종목은 누구와 같이 움직일까</title>
+<meta name="description" content="종목을 고르면 국내·미국 주요 종목 중 요즘 가장 비슷하게 움직인 종목을 찾아주는 머신러닝 프로젝트">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<script src="data/anomaly.js"></script>
+<script src="data/cluster.js"></script>
+<script src="data/universe.js"></script>
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="#top">Stock Twin</a>
+    <nav class="seg" aria-label="파트 이동" id="partNav">
+      <a href="#part-compare" data-part="part-compare">종목 비교</a>
+      <a href="#part-market" data-part="part-market">시장 지도</a>
+      <a href="#part-about" data-part="part-about">프로젝트 소개</a>
+    </nav>
+  </div>
+</header>
+
+<!-- Hero -->
+<section class="band band-sky hero" id="top">
+  <div class="wrap">
+    <h1 class="d-xl" style="max-width:11em;margin:0 auto 1.5rem">내 종목은 누구와 같이 움직일까</h1>
+    <p class="b-xl">종목 이름이나 코드를 넣으면 요즘 가장 비슷하게 움직인 종목을 찾고, 그 종목 대신 샀다면 어땠을지 보여드려요. <span class="badge" id="sampleBadge" hidden>샘플 데이터</span></p>
+    <p class="asof" id="asOf"></p>
+    <form class="search" id="searchForm" role="search" autocomplete="off">
+      <label for="stockInput" class="sr">종목 이름 또는 코드</label>
+      <input id="stockInput" list="stockList" placeholder="종목 이름이나 코드 (예: 카카오, 005380, TSLA)">
+      <datalist id="stockList"></datalist>
+      <button class="btn btn-black" type="submit">비교하기</button>
+    </form>
+    <p class="search-msg" id="searchMsg" aria-live="polite"></p>
+    <div class="chips" id="quickPicks" aria-label="자주 찾는 종목"></div>
+    <div class="answer" id="answer" aria-live="polite"></div>
+    <p class="caption" id="universeNote" style="color:#000;margin-top:1.25rem"></p>
+    <p class="caption" id="sampleNote" hidden style="color:#000">샘플 데이터로 표시 중이에요. 실제 데이터는 <code>python scripts/run_notebooks.py</code>로 생성해요.</p>
+  </div>
+</section>
+
+<!-- Compare -->
+<div id="part-compare" data-section>
+  <section class="band band-white" id="method">
+    <div class="wrap">
+      <h2 class="h-xl">어떻게 찾았나</h2>
+      <ol class="steps">
+        <li><span class="h-md">시장 영향 빼기</span><p>코스피가 오른 날은 대부분의 종목이 같이 올라요. 그래서 종목마다 수익률에서 시장 몫(국내는 코스피, 미국은 S&amp;P 500)을 회귀로 걷어내고, 그 종목만의 움직임을 남겨요.</p></li>
+        <li><span class="h-md">같이 움직인 정도 재기</span><p>남은 움직임끼리 상관계수를 구해요. 1에 가까울수록 같은 날 같은 방향으로 움직였다는 뜻이고, 0이면 서로 관계가 없다는 뜻이에요.</p></li>
+        <li><span class="h-md">순위 매기기</span><p>국내·미국 종목 약 270개와 비교해서 상관계수가 높은 순으로 줄 세워요. 미국은 장 시간이 달라서 전날 종가로 맞춰 비교해요.</p></li>
+      </ol>
+    </div>
+  </section>
+
+
+  <section class="band band-dark" id="reveal">
+    <div class="wrap">
+      <h2 class="h-xl accent"><span data-t="wa"></span> 닮은 종목만 남기기</h2>
+      <p id="revealStatus" aria-live="polite"></p>
+      <div class="controls">
+        <div class="ctl"><span class="lab" id="rwLab">기간</span>
+          <div class="seg" role="group" aria-labelledby="rwLab">
+            <button type="button" data-w="60" aria-pressed="true">3개월</button>
+            <button type="button" data-w="120" aria-pressed="false">6개월</button>
+            <button type="button" data-w="250" aria-pressed="false">1년</button>
+          </div>
+        </div>
+        <div class="ctl"><span class="lab" id="rmLab">시장</span>
+          <div class="seg" role="group" aria-labelledby="rmLab">
+            <button type="button" data-mk="all" aria-pressed="true">국내+미국</button>
+            <button type="button" data-mk="KR" aria-pressed="false">국내</button>
+            <button type="button" data-mk="US" aria-pressed="false">미국</button>
+          </div>
+        </div>
+        <div class="ctl"><label for="keep">남길 종목</label><input type="range" id="keep" min="1" max="10" value="5"><span class="keep-out" id="keepOut">5개</span></div>
+        <button class="btn btn-white" id="play" type="button" style="margin-left:auto">다시 보기</button>
+      </div>
+      <div class="stage" id="stage"><svg id="revealSvg" viewBox="0 0 1200 560" role="img" aria-labelledby="revealStatus"></svg><div class="tip" id="tip"></div></div>
+      <div class="legend">
+        <span><i style="background:#000;height:5px;box-shadow:0 0 0 3px #60CDFF"></i><span data-t="plain"></span></span>
+        <span><i style="background:#AEB6C1"></i>국내 종목</span>
+        <span><i style="background:#8FB0E3"></i>미국 종목 (전날 종가 기준)</span>
+      </div>
+      <p class="caption" style="margin-top:.75rem">선이나 라벨을 누르면 아래 상세 비교에서 그 종목과 나란히 볼 수 있어요.</p>
+    </div>
+  </section>
+
+  <section class="band band-white" id="detail">
+    <div class="wrap">
+      <h2 class="h-xl">상세 비교</h2>
+      <p class="b-lg muted text">기간을 바꾸면 순위가 다시 계산되고, 순위에서 종목을 고르면 두 종목의 주가 흐름과 같이 크게 움직인 날을 볼 수 있어요.</p>
+      <div class="controls">
+        <div class="ctl">
+          <label for="win">비교 기간</label>
+          <input type="range" id="win" min="20" max="250" step="5" value="60" aria-describedby="winDates">
+          <span class="win-out" id="winOut">60거래일</span>
+          <span class="win-dates" id="winDates"></span>
+        </div>
+        <div class="ctl">
+          <span class="lab" id="modeLab">계산 방식</span>
+          <div class="seg" role="group" aria-labelledby="modeLab">
+            <button type="button" data-mode="resid" aria-pressed="true">시장 영향 빼기</button>
+            <button type="button" data-mode="raw" aria-pressed="false">그대로</button>
+          </div>
+        </div>
+      </div>
+      <div class="board">
+        <aside class="rank" aria-label="닮은 종목 순위">
+          <div class="rank-head">
+            <h4 id="rankTitle">닮은 종목 순위</h4>
+            <input type="search" id="q" placeholder="목록에서 찾기" aria-label="순위 목록에서 종목 찾기">
+            <div class="seg" role="group" aria-label="시장 고르기">
+              <button type="button" data-mk="all" aria-pressed="true">전체</button>
+              <button type="button" data-mk="KR" aria-pressed="false">국내</button>
+              <button type="button" data-mk="US" aria-pressed="false">미국</button>
+            </div>
+          </div>
+          <ol id="rankList"></ol>
+          <form class="peer-add" id="peerAdd" autocomplete="off">
+            <label for="peerCode">비교 상대 추가</label>
+            <div><input id="peerCode" placeholder="종목코드 (예: 005380, AAPL)"><button class="btn btn-black" type="submit">추가</button></div>
+            <p id="peerMsg" aria-live="polite"></p>
+          </form>
+          <div class="rank-foot"><span class="k1">선택한 기간</span><span class="k2">전체 기간</span></div>
+        </aside>
+        <div class="pane">
+          <h4 class="h-lg pair-title" id="pairTitle"></h4>
+          <p class="muted" id="pairSub"></p>
+          <div class="card"><h4>주가 흐름 (기간 시작일 = 100)</h4><p class="note" id="eventNote">점선은 코스피예요.</p><div class="plot" id="priceChart" role="img" aria-label="카카오와 선택한 종목 주가 비교"></div></div>
+          <div class="card"><h4>닮은 정도는 언제부터 높아졌나</h4><p class="note" id="rollNote"></p><div class="plot short" id="rollChart" role="img" aria-label="이동 상관관계"></div></div>
+          <h4 class="h-md" style="margin-top:2rem">같은 날 같은 방향으로 크게 움직인 날</h4>
+          <p class="muted">시장 영향을 뺀 수익률이 두 종목 모두 평소 변동의 1.5배를 넘은 날이에요.</p>
+          <div class="table-scroll">
+            <table><thead><tr><th>날짜</th><th data-t="plain"></th><th id="peerHead">상대 종목</th><th>코스피</th></tr></thead><tbody id="coRows"></tbody></table>
+          </div>
+        </div>
+      </div>
+
+      <div class="sub">
+        <h4 class="h-lg">원래부터 닮은 종목, 요즘 닮아진 종목</h4>
+        <p class="muted text">대각선보다 위에 있으면 요즘 들어 더 닮아진 종목이에요. 동그라미는 국내, 마름모는 미국 종목이고, 점을 누르면 위에서 그 종목을 볼 수 있어요.</p>
+        <div class="card"><div class="plot" id="scatter" style="height:480px" role="img" aria-label="전체 기간과 선택 기간 닮은 정도 비교"></div></div>
+      </div>
+      <div class="sub">
+        <h4 class="h-lg"><span data-t="plain"></span> 혼자 크게 움직인 날</h4>
+        <p class="muted text" id="soloNote"></p>
+        <div class="table-scroll">
+          <table><thead><tr><th>날짜</th><th data-t="plain"></th><th>평소 대비</th><th>닮은 종목 평균</th><th class="hide-sm">코스피</th></tr></thead><tbody id="soloRows"></tbody></table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band band-soft" id="whatIf">
+    <div class="wrap">
+      <h2 class="h-xl">만약에 대신 샀다면</h2>
+      <p class="b-lg muted text">그날 <span data-t="plain"></span>에 넣은 돈을 다른 종목에 넣었다면 지금 얼마일지 비교해요. 미국 종목은 원화로 바꿔서 계산했어요.</p>
+      <div class="whatif">
+        <label>산 날<input type="date" id="wiDate"></label>
+        <label>넣은 금액 (원)<input type="number" id="wiAmt" min="10000" step="100000" value="1000000" inputmode="numeric"></label>
+        <span class="arrow" aria-hidden="true">→</span>
+        <form class="wi-alt" id="wiAltForm" autocomplete="off">
+          <label for="wiAlt">대신 샀다면</label>
+          <div><input id="wiAlt" list="wiAltList" placeholder="종목 이름이나 코드"><datalist id="wiAltList"></datalist><button class="btn btn-black" type="submit">비교</button></div>
+        </form>
+      </div>
+      <div class="chips wi-chips" id="wiChips" aria-label="빠른 선택"></div>
+      <p class="wi-msg" id="wiMsg" aria-live="polite"></p>
+      <p class="wi-result" id="wiText" aria-live="polite"></p>
+      <div class="two">
+        <div class="card"><h4>지금 얼마일까</h4><p class="note">막대를 누르면 평가금액 흐름 그래프에서 그 종목과 비교해요.</p><div class="plot" id="wiBars" role="img" aria-label="대안별 현재 평가금액"></div></div>
+        <div class="card"><h4>평가금액 흐름</h4><p class="note" id="wiLineNote"></p><div class="plot" id="wiLine" role="img" aria-label="고른 종목과 대안의 평가금액 추이"></div></div>
+      </div>
+      <p class="caption">수수료, 세금, 배당은 빼고 종가로만 계산했어요. 시세는 약 3년치까지 있어요.</p>
+    </div>
+  </section>
+</div>
+
+<!-- Market Map -->
+<div id="part-market" data-section>
+  <section class="band band-white">
+    <div class="wrap">
+      <h2 class="h-xl">이 종목은 시장에서 어디쯤</h2>
+      <p class="b-lg muted text" id="clusterIntro">코스피 시가총액 상위 종목의 수익률 패턴만으로 군집을 나눈 지도예요. 업종 정보는 모델에 주지 않았어요.</p>
+      <p class="map-note" id="mapNote"></p>
+      <div class="card"><h4>종목 지도</h4><p class="note">가까이 있는 종목일수록 비슷하게 움직였다는 뜻이에요. 색은 K-means 군집, 위치는 t-SNE로 평면에 펼친 결과예요.</p><div class="plot tall" id="clusterMap" role="img" aria-label="t-SNE 종목 지도"></div></div>
+      <h3 class="h-md" style="margin-top:3rem">군집별 종목</h3>
+      <div class="clusters" id="clusterList"></div>
+      <button class="link" id="clusterMore" type="button"></button>
+      <p class="text muted" id="ariText"></p>
+    </div>
+  </section>
+
+  <section class="band band-soft" id="notes">
+    <div class="wrap">
+      <details class="notes" id="notesBox">
+        <summary><span class="h-lg">프로젝트 노트</span><span class="muted">이상 거래 탐지와 군집 기반 분산 포트폴리오 실험 (펼쳐보기)</span></summary>
+
+        <h3 class="h-md">이상 거래일 찾기: 카카오 편</h3>
+        <p class="aside">예시가 하필 카카오인 이유요? 네, 제가 물렸거든요. 그래서 이상 거래일 하나하나가 남 일 같지 않았어요.</p>
+        <p class="muted text">거래일마다 다섯 가지 값을 계산하고, 다른 날들과 쉽게 분리되는 날을 Isolation Forest로 골랐어요. 코스피 대비 초과수익률을 넣어서 시장 전체가 흔들린 날과 이 종목만 튄 날을 구분했어요.</p>
+        <dl class="features">
+          <dt>수익률</dt><dd>전일 종가 대비 등락률</dd>
+          <dt>초과수익률</dt><dd>종목 수익률에서 코스피 수익률을 뺀 값</dd>
+          <dt>거래량 비율</dt><dd>직전 20거래일 평균 대비 거래량 (로그)</dd>
+          <dt>장중 변동폭</dt><dd>(고가 − 저가) ÷ 전일 종가</dd>
+          <dt>시가 갭</dt><dd>전일 종가 대비 시가의 차이</dd>
+        </dl>
+        <div class="card"><div class="plot hero" id="heroChart" role="img" aria-label="종가 추이와 이상 거래일 표시"></div></div>
+        <p class="caption"><span id="heroCaption">빨간 점이 모델이 찾은 이상 거래일이에요.</span> 기간 <span id="factPeriod">–</span></p>
+        <p id="anomalySummary" class="text"></p>
+        <div class="card"><h4>이상 거래일은 어디에 몰려 있나</h4><p class="note">가로축은 거래량이 평소보다 얼마나 많았는지, 세로축은 그날의 수익률이에요.</p><div class="plot" id="anomalyScatter" role="img" aria-label="거래량 비율과 수익률 산점도"></div></div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>날짜</th><th>수익률</th><th>코스피 대비</th><th>거래량</th></tr></thead>
+            <tbody id="anomalyRows"></tbody>
+          </table>
+        </div>
+        <p><button class="link" id="moreRows" type="button" hidden>전체 보기</button></p>
+
+        <h3 class="h-md" style="margin-top:3rem">상관관계 히트맵</h3>
+        <div class="card"><p class="note">계층적 군집화 순서로 정렬했어요. 대각선을 따라 진한 사각형이 함께 움직이는 종목 묶음이에요.</p><div class="plot square" id="corrHeatmap" role="img" aria-label="상관관계 히트맵"></div></div>
+
+        <h3 class="h-md" style="margin-top:3rem">군집을 활용한 분산 포트폴리오</h3>
+        <p class="muted text">군집마다 변동성이 가장 낮은 종목을 하나씩 골라 같은 비중으로 담고, 시가총액 상위 종목·코스피와 비교했어요. 같은 기간으로 고르고 평가해서 실제 성과보다 좋게 보일 수 있어요.</p>
+        <div class="card"><div class="plot" id="portfolioChart" role="img" aria-label="분산 포트폴리오 누적 수익률"></div></div>
+        <div class="table-scroll">
+          <table><thead><tr><th>포트폴리오</th><th>연수익률</th><th>연변동성</th><th>최대낙폭</th><th>샤프 비율</th></tr></thead><tbody id="statsRows"></tbody></table>
+        </div>
+        <p class="caption" id="picksText"></p>
+      </details>
+    </div>
+  </section>
+</div>
+
+<!-- About -->
+<section class="band band-dark closing" id="part-about" data-section>
+  <div class="wrap">
+    <h2 class="d-xl accent">이 프로젝트는</h2>
+    <p class="b-xl text">주가 데이터로 데이터 분석과 머신러닝을 연습한 개인 프로젝트예요. 종목 간 상관관계, 군집화, 이상 탐지를 실제 시세에 적용하고, 누구나 종목을 넣어 결과를 직접 확인할 수 있게 웹으로 만들었어요.</p>
+    <p class="disclaimer">이 사이트의 숫자는 과거 시세로 계산한 분석 결과일 뿐 투자 추천이 아니에요. 참고용으로만 봐주세요.</p>
+    <div class="about-grid">
+      <div>
+        <h3 class="h-md">한계</h3>
+        <ul>
+          <li>닮은 정도는 과거에 같이 움직인 정도일 뿐, 앞으로도 그렇다는 뜻은 아니에요.</li>
+          <li>미리 담아둔 비교 상대는 국내 시가총액 상위 약 200개와 미국 S&amp;P 500 시가총액 상위 60개, 카카오와 사업이 비슷한 미국 플랫폼·핀테크 종목이에요. 목록과 시세는 매주 토요일에 새로 뽑아요.</li>
+          <li>"만약에" 계산은 종가 기준이고 수수료, 세금, 배당은 빠져 있어요.</li>
+          <li>이상 거래일은 모델이 정한 비율만큼 고르기 때문에, 비율을 바꾸면 결과도 달라져요.</li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="h-md">추후 계획</h3>
+        <ul>
+          <li>기간을 나눠서, 닮은 종목 관계가 다음 기간에도 유지되는지 검증하기</li>
+          <li>업종·재무 정보와 함께 보고, 왜 닮았는지 설명하는 기능 더하기</li>
+        </ul>
+      </div>
+    </div>
+    <p class="muted" style="margin-top:2rem">사용한 도구: Python(pandas, scikit-learn), FinanceDataReader, Plotly, GitHub Actions, Cloudflare Workers</p>
+    <a class="btn btn-white" href="#top" style="margin-top:1rem">맨 위로</a>
+  </div>
+</section>
+<footer>
+  <div class="wrap">
+    <div class="links"><a href="#part-compare">종목 비교</a><a href="#part-market">시장 지도</a><a href="#part-about">프로젝트 소개</a></div>
+    <p id="asOfFooter"></p>
+    <p>데이터: 한국거래소·미국 시세 (FinanceDataReader, 네이버·야후 차트). 데이터 분석 학습용 프로젝트이며 투자 권유가 아닙니다.</p>
+    <p class="copy">© 2026 W.S. Lee. All rights reserved.</p>
+  </div>
+</footer>
+
+<script src="assets/js/config.js"></script>
+<script src="assets/js/app.js"></script>
+<script src="assets/js/stock-select.js"></script>
+<script src="assets/js/reveal.js"></script>
+<script src="assets/js/compare.js"></script>
+<script src="assets/js/what-if.js"></script>
+<script src="assets/js/market.js"></script>
+<script src="assets/js/summary.js"></script>
+</body>
+</html>

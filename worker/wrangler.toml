@@ -1,0 +1,6 @@
+name = "stock-price"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+ALLOWED_ORIGIN = "https://<your-github-id>.github.io"
