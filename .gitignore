@@ -1,0 +1,18 @@
+# Python / Jupyter
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# Worker
+worker/node_modules/
+worker/.wrangler/
+
+# Local-only files (personal data)
+private/
+*.local.csv
+
+# OS
+.DS_Store
+Thumbs.db
